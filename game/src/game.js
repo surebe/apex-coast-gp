@@ -195,7 +195,7 @@
     // slipstream charges NOS; contact caps speed and shoves the player wide
     var ahead = nearestAhead(90);
     if (ahead && Math.abs(ahead.lane - player.lane) < 0.30) player.charge = Math.min(100, player.charge + 20 * dt);
-    var hit = nearestAhead(14);
+    var hit = nearestAhead(40);
     if (hit && Math.abs(hit.lane - player.lane) < 0.30) {
       player.speed = Math.min(player.speed, hit.speed * 0.98);
       player.lane += (player.lane < hit.lane ? -1 : 1) * dt * 0.9;
@@ -211,7 +211,7 @@
       r.speed += Math.max(-42 * dt, Math.min(27 * dt, target - r.speed));
       for (var q = 0; q < cars.length; q++) { // never drive through the car ahead
         var oc = cars[q], od = oc.dist - r.dist;
-        if (oc !== r && od > 0 && od < 13) r.speed = Math.min(r.speed, oc.speed);
+        if (oc !== r && od > 0 && od < 40) r.speed = Math.min(r.speed, oc.speed);
       }
       r.dist += Math.max(0, r.speed) * 0.334 * dt;
       r.wander -= dt;
@@ -222,7 +222,7 @@
     // pack discipline: close rivals spread across the road, never merge
     for (var a = 0; a < rivals.length; a++) for (var b = a + 1; b < rivals.length; b++) {
       var ra = rivals[a], rb = rivals[b];
-      if (Math.abs(ra.dist - rb.dist) < 45 && Math.abs(ra.lane - rb.lane) < 0.38) {
+      if (Math.abs(ra.dist - rb.dist) < 100 && Math.abs(ra.lane - rb.lane) < 0.38) {
         var behind = ra.dist < rb.dist ? ra : rb, front = behind === ra ? rb : ra;
         behind.laneT = Math.max(-0.8, Math.min(0.8, front.lane + (behind.lane < front.lane ? -0.42 : 0.42)));
       }
@@ -280,7 +280,7 @@
     window.__heroPose = { cx: heroCx, bottom: 706, w: hw };
     if (nosOn) A.drawGlowPool(heroCx, 702, 320);
     A.drawHero();
-    if (nosOn) A.carFlames(heroRect(hw), 135, 1.7, now, 12, false);
+    if (nosOn && state === 'race') A.carFlames(heroRect(hw), 135, 1.7, now, 12, false);
     sectorChip.style.display = nosOn ? 'none' : ''; // no chip over the NOS fire
     A.setChip(pf.sector);
     updateHud();
@@ -327,7 +327,8 @@
     } else if (SHOT === 'forest') {
       var inForest = function (minF, aheadD) {
         var p = fracOf(player.dist);
-        return state === 'race' && p.sector === 2 && p.f >= minF && !!nearestAhead(aheadD);
+        var a = nearestAhead(aheadD);
+        return state === 'race' && p.sector === 2 && p.f >= minF && !!a && (a.dist - player.dist) >= 25;
       };
       preSim(function () { return inForest(0.45, 260) || state === 'finish'; }, 12000);
       if (state === 'finish') { // field had spread too far: run it again, looser

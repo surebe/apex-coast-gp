@@ -186,7 +186,14 @@
   // blobs along a jittered spine: white survives only as a fingertip
   // at the mouth; the body runs yellow -> orange -> deep red and
   // dissolves at the tip.
+  // Ragged turbulent plume: the reference fire is a wide, ragged,
+  // forked tongue with a bright heart and sparks flying off it — not
+  // a smooth teardrop. Each tongue is a filled path whose edges are
+  // jittered per segment, so the silhouette stays torn; three
+  // nested tongues (deep red outer, orange middle, pale core) give
+  // the fire its structure, and sparks break the outline apart.
   function drawFlame(img, ex, ey, len, angleDeg, thick, flick) {
+    function hash(n) { var s = Math.sin(n * 127.1 + flick * 13.7) * 43758.5453; return s - Math.floor(s); }
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
     // warm light pooled at the exhaust so the flame melts into the scene
@@ -200,28 +207,43 @@
     ctx.fill();
     ctx.translate(ex, ey);
     ctx.rotate(angleDeg * Math.PI / 180);
-    // the plume itself is drawn OPAQUE (source-over): screen blending
-    // washed the deep oranges out against the bright road, leaving
-    // only the pale mouth visible — real fire reads by contrast in
-    // both directions, bright core and dark red edges alike.
     ctx.globalCompositeOperation = 'source-over';
-    var N = 22;
-    for (var i = 0; i < N; i++) {
-      var t = i / (N - 1); // 0 = mouth, 1 = tip
-      var bx = len * t;
-      var by = Math.sin(i * 12.9898 + flick * 7.3) * len * 0.028 * (0.3 + t) +
-               Math.sin(t * 2.6 + flick * 3.1) * len * 0.02;
-      var r = thick * 11 * Math.pow(Math.sin(Math.PI * (0.12 + 0.88 * t)), 0.75) * (0.85 + 0.3 * flick);
-      if (r < 0.6) continue;
-      var col = t < 0.05 ? '255,226,170' : t < 0.25 ? '255,186,70' : t < 0.60 ? '250,120,26' : '214,62,8';
-      var a = 0.85 * (1 - t * 0.35);
-      var bg = ctx.createRadialGradient(bx, by, 0, bx, by, r);
-      bg.addColorStop(0, 'rgba(' + col + ',' + a.toFixed(3) + ')');
-      bg.addColorStop(0.7, 'rgba(' + col + ',' + (a * 0.55).toFixed(3) + ')');
-      bg.addColorStop(1, 'rgba(' + col + ',0)');
-      ctx.fillStyle = bg;
+    // one jagged tongue along +x: length L, base half-width W,
+    // mouth/mid/tip colors; edges jittered so no two frames match.
+    function tongue(L, W, cols, seed) {
+      var segs = 9, left = [], right = [], i, t, wdt, cxp, cyp;
+      for (i = 0; i <= segs; i++) {
+        t = i / segs;
+        wdt = W * Math.pow(Math.sin(Math.PI * (0.10 + 0.90 * t)), 0.7) * (0.55 + 0.9 * hash(seed + i * 3.1));
+        cxp = L * t;
+        cyp = (hash(seed + i * 7.7) - 0.5) * W * 0.9 * (0.3 + t);
+        left.push([cxp, cyp - wdt]);
+        right.push([cxp, cyp + wdt]);
+      }
+      var grad = ctx.createLinearGradient(0, 0, L, 0);
+      grad.addColorStop(0, cols[0]);
+      grad.addColorStop(0.35, cols[1]);
+      grad.addColorStop(1, cols[2]);
+      ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(bx, by, r, 0, Math.PI * 2);
+      ctx.moveTo(0, 0);
+      for (i = 0; i <= segs; i++) ctx.lineTo(left[i][0], left[i][1]);
+      for (i = segs; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
+      ctx.closePath();
+      ctx.fill();
+    }
+    tongue(len, thick * 13, ['rgba(255,190,80,0.95)', 'rgba(250,120,26,0.92)', 'rgba(190,40,6,0.85)'], 11);
+    tongue(len * 0.82, thick * 8.5, ['rgba(255,230,160,0.95)', 'rgba(255,170,50,0.9)', 'rgba(230,90,10,0.8)'], 47);
+    tongue(len * 0.55, thick * 4.5, ['rgba(255,244,200,0.95)', 'rgba(255,205,90,0.9)', 'rgba(255,140,30,0.75)'], 83);
+    // sparks thrown off the plume, brightest near the mouth
+    for (var i = 0; i < 10; i++) {
+      var st = 0.25 + hash(200 + i * 5.3) * 0.75;
+      var sx = len * st + (hash(300 + i * 9.1) - 0.5) * len * 0.22;
+      var sy = (hash(400 + i * 3.7) - 0.5) * thick * 34 * st;
+      var sr = 1 + hash(500 + i * 2.9) * 2.2;
+      ctx.fillStyle = 'rgba(255,' + (190 + Math.floor(hash(600 + i) * 50)) + ',90,' + (0.5 + 0.5 * hash(700 + i * 4.4)).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -362,8 +384,8 @@
       drawCar(rivals.black, 700, 448, 105);   // row 1 right (P1)
       drawCar(hero, 500, 545, 185);           // row 2 left  (P2 — the hero)
       drawCar(rivals.green, 760, 545, 185);   // row 2 right
-      drawCar(rivals.blue, 290, 690, 300);    // row 3 left
-      drawCar(rivals.yellow, 975, 690, 300);  // row 3 right
+      drawCar(rivals.blue, 350, 680, 240);    // row 3 left — pulled in + shrunk so it clears the HUD panel
+      drawCar(rivals.yellow, 930, 680, 240);  // row 3 right — pulled in + shrunk so it clears the speed readout
     } else if (id === 'forest') {
       // hero chasing green and white up through the S
       drawCar(rivals.white, 745, 322, 58);    // far up the S

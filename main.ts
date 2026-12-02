@@ -47,6 +47,13 @@ const caps: DossierCaps = {
   game_max_bytes: 50331648,
   game_path_max_bytes: 1000,
 };
+// APEX COAST GP — a coastal racing game run over three laps.
+// The circuit strings together four painted sectors: the start-finish
+// straight, the seaside straight, the forest S-curves and the cliff hairpin.
+// Six GT cars take the grid, and NOS is charged by slipstreaming the car
+// ahead; the dossier opens on the seaside NOS frame as its cover shot.
+const ENTRY_TITLE = 'APEX COAST GP: Coastal Grand Prix';
+console.error(ENTRY_TITLE + ': building dossier');
 try {
   writeFileSync(
     join(out, 'dossier.json'),
