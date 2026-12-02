@@ -8,12 +8,45 @@
 // blits, never path drawing.
 
 import { CONFIG, PALETTE, VIEW, ZONES } from './config.js';
-import { segmentAt } from './track.js';
+import { segmentAt, curveAhead } from './track.js';
 
 const W = VIEW.width;
 const H = VIEW.height;
 const CAR_WORLD_WIDTH = 100;
 const FOG_COLOR = '247, 185, 92';
+
+// ---- painted image assets (loaded once, drawn forever) ----
+
+function loadSprite(path) {
+  const img = new Image();
+  img.src = path;
+  return img;
+}
+
+function whenLoaded(img) {
+  return new Promise((resolve) => {
+    if (img.complete && img.naturalWidth) resolve();
+    else { img.onload = () => resolve(); img.onerror = () => resolve(); }
+  });
+}
+
+// The NOS flame: a painted sprite, flipped at build time so its wide
+// bright base sits at the exhaust and the tip trails away behind.
+const flameSprite = loadSprite('sprites/flame.webp');
+
+// One painted panorama per horizon: the golden-hour world the road
+// runs through, replacing the flat gradient sky and polygon horizon.
+export function makeBackdrops() {
+  const defs = {};
+  const loads = [];
+  for (const zone of ['sea', 'cliff', 'forest', 'gantry']) {
+    const img = loadSprite(`tex/backdrop-${zone}.webp`);
+    defs[zone] = { img };
+    loads.push(whenLoaded(img));
+  }
+  defs.ready = Promise.all(loads);
+  return defs;
+}
 
 // ---- procedural scenery sprites (painted once, blitted forever) ----
 
@@ -57,62 +90,6 @@ function paintPalm() {
   g.fillStyle = '#7a5230';
   g.beginPath(); g.arc(88, 108, 9, 0, Math.PI * 2); g.fill();
   g.beginPath(); g.arc(120, 112, 8, 0, Math.PI * 2); g.fill();
-  return c;
-}
-
-function paintPine() {
-  const c = makeCanvas(200, 320);
-  const g = c.getContext('2d');
-  g.fillStyle = '#5d3a22';
-  g.fillRect(92, 260, 16, 60);
-  const layers = [
-    { y: 40, w: 120, color: '#2f6123' },
-    { y: 100, w: 150, color: '#2a5520' },
-    { y: 165, w: 180, color: '#244d1c' },
-    { y: 225, w: 200, color: '#1f4218' },
-  ];
-  for (const l of layers) {
-    g.fillStyle = l.color;
-    g.beginPath();
-    g.moveTo(100, l.y);
-    g.lineTo(100 - l.w / 2, l.y + 95);
-    g.lineTo(100 + l.w / 2, l.y + 95);
-    g.closePath();
-    g.fill();
-  }
-  // Warm sunset rim on the right edge.
-  g.strokeStyle = 'rgba(255, 179, 71, 0.7)';
-  g.lineWidth = 5;
-  g.beginPath();
-  g.moveTo(100, 40);
-  g.lineTo(200, 320);
-  g.stroke();
-  return c;
-}
-
-function paintRock() {
-  const c = makeCanvas(220, 150);
-  const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 0, 150);
-  grad.addColorStop(0, '#8a5a40');
-  grad.addColorStop(1, '#4a2c1e');
-  g.fillStyle = grad;
-  g.beginPath();
-  g.moveTo(10, 150);
-  g.lineTo(40, 55);
-  g.lineTo(105, 12);
-  g.lineTo(170, 48);
-  g.lineTo(212, 150);
-  g.closePath();
-  g.fill();
-  g.fillStyle = 'rgba(255, 200, 120, 0.35)';
-  g.beginPath();
-  g.moveTo(105, 12);
-  g.lineTo(170, 48);
-  g.lineTo(150, 150);
-  g.lineTo(118, 150);
-  g.closePath();
-  g.fill();
   return c;
 }
 
@@ -172,12 +149,18 @@ function paintGrandstand() {
 }
 
 export function makeScenery() {
+  // The pine and the rock are painted sprite cutouts now, not canvas
+  // polygons; palm, flag and grandstand stay painted canvases.
+  const pine = loadSprite('sprites/pine.webp');
+  const rock = loadSprite('sprites/rock.webp');
+  const ready = Promise.all([whenLoaded(pine), whenLoaded(rock), whenLoaded(flameSprite)]);
   return {
     palm: { img: paintPalm(), worldW: 62, worldH: 92 },
-    pine: { img: paintPine(), worldW: 66, worldH: 106 },
-    rock: { img: paintRock(), worldW: 80, worldH: 55 },
+    pine: { img: pine, worldW: 58, worldH: 142 },
+    rock: { img: rock, worldW: 84, worldH: 55 },
     flag: { img: paintFlag(), worldW: 30, worldH: 76 },
     grandstand: { img: paintGrandstand(), worldW: 160, worldH: 91 },
+    ready,
   };
 }
 
@@ -210,6 +193,31 @@ function drawSky(ctx, game) {
     ctx.ellipse(cx, cy, cw / 2, 16, 0, 0, Math.PI * 2);
     ctx.fill();
   }
+}
+
+// The painted horizon: one panorama per zone, drawn into the band
+// the road vanishes into, with a breath of parallax as the circuit
+// bends and a warm haze at its base to seat the road into the
+// painting. Falls back to the flat sky + polygon horizon until the
+// painting has loaded.
+function drawBackdrop(ctx, game, zone, shift) {
+  const destH = H * 0.565;
+  const key = zone === 'coast' ? 'sea' : zone;
+  const entry = game.backdrops && game.backdrops[key];
+  const img = entry && entry.img;
+  if (!img || !img.naturalWidth) {
+    drawSky(ctx, game);
+    drawHorizon(ctx, zone);
+    return;
+  }
+  const sw = img.naturalWidth * 0.92;
+  const sx = (img.naturalWidth - sw) / 2 + shift * img.naturalWidth * 0.035;
+  ctx.drawImage(img, sx, 0, sw, img.naturalHeight, 0, 0, W, destH);
+  const haze = ctx.createLinearGradient(0, H * 0.38, 0, destH + 24);
+  haze.addColorStop(0, 'rgba(247, 185, 92, 0)');
+  haze.addColorStop(1, 'rgba(247, 185, 92, 0.32)');
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, H * 0.38, W, destH + 24 - H * 0.38);
 }
 
 function drawHorizon(ctx, zone) {
@@ -280,6 +288,16 @@ function polygon(ctx, x1, y1, x2, y2, x3, y3, x4, y4, color) {
   ctx.fill();
 }
 
+// A longitudinal band of the road between lateral offsets a..b
+// (in units of the road half-width), interpolated across a segment.
+function roadBand(ctx, p1, p2, a, b, color) {
+  polygon(ctx,
+    p1.screen.x + a * p1.screen.w, p1.screen.y,
+    p1.screen.x + b * p1.screen.w, p1.screen.y,
+    p2.screen.x + b * p2.screen.w, p2.screen.y,
+    p2.screen.x + a * p2.screen.w, p2.screen.y, color);
+}
+
 function renderSegment(ctx, seg, p1, p2, laneLine) {
   const zone = ZONES[seg.zone];
   const dark = seg.index % 2 === 0;
@@ -290,6 +308,23 @@ function renderSegment(ctx, seg, p1, p2, laneLine) {
   // Road.
   polygon(ctx, p1.screen.x - p1.screen.w, p1.screen.y, p1.screen.x + p1.screen.w, p1.screen.y,
     p2.screen.x + p2.screen.w, p2.screen.y, p2.screen.x - p2.screen.w, p2.screen.y, PALETTE.road);
+  // Asphalt dressing: twin tire-wear bands where the field actually
+  // drives, a warm sheen down the middle where the low sun catches
+  // the surface, and a whisper of grain — the road reads as a
+  // material under warm light, not a flat colour.
+  roadBand(ctx, p1, p2, -0.68, -0.24, 'rgba(10, 10, 14, 0.20)');
+  roadBand(ctx, p1, p2, 0.24, 0.68, 'rgba(10, 10, 14, 0.20)');
+  roadBand(ctx, p1, p2, -0.22, 0.22, 'rgba(255, 176, 92, 0.055)');
+  if (p1.screen.y - p2.screen.y > 3) {
+    for (let k = 0; k < 4; k += 1) {
+      const s = Math.sin(seg.index * 127.1 + k * 311.7) * 43758.5453;
+      const frac = s - Math.floor(s);
+      const gx = p1.screen.x + (frac * 1.8 - 0.9) * p1.screen.w;
+      const gy = p2.screen.y + (p1.screen.y - p2.screen.y) * ((k + 0.5) / 4);
+      ctx.fillStyle = k % 2 === 0 ? 'rgba(255, 240, 210, 0.05)' : 'rgba(0, 0, 0, 0.06)';
+      ctx.fillRect(gx, gy, Math.max(1, p1.screen.w * 0.008), 2);
+    }
+  }
   // Kerbs: red/white blocks on both edges.
   const kerb = dark ? PALETTE.kerbRed : PALETTE.kerbWhite;
   const kw = p1.screen.w * 0.06;
@@ -337,22 +372,41 @@ function drawCar(ctx, car, scale, sx, sy) {
   ctx.beginPath();
   ctx.ellipse(sx, sy - 2, destW * 0.46, destH * 0.07, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.drawImage(img, sx - destW / 2, sy - destH, destW, destH);
-  // NOS flame: a golden burst from the exhausts while it lasts.
-  // Small and low, licking out from under the bumper — not a fireball.
-  if (car.nosFlame > 0.05) {
+  // NOS flame: the painted flame sprite at each exhaust, drawn
+  // before the car so the bumper overlaps its bright base and it
+  // reads as attached to the pipes. It flickers off the car's own
+  // position, so a frozen frame still catches it mid-lick.
+  if (car.nosFlame > 0.05 && flameSprite.naturalWidth) {
     const flame = car.nosFlame;
-    const fx = sx;
-    const fy = sy - destH * 0.04;
-    const grad = ctx.createRadialGradient(fx, fy, 2, fx, fy, destW * 0.26 * flame + 10);
-    grad.addColorStop(0, 'rgba(255, 240, 180, 0.95)');
-    grad.addColorStop(0.4, 'rgba(255, 170, 40, 0.8)');
-    grad.addColorStop(1, 'rgba(255, 120, 20, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.ellipse(fx, fy + destH * 0.06, destW * 0.2 * flame, destH * 0.14 * flame, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const flick = 0.88 + 0.22 * Math.sin(car.z * 2.3 + flame * 7);
+    const fh = destH * 0.52 * flame * flick;
+    const fw = fh * (flameSprite.width / flameSprite.height);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const ex of [-0.17, 0.17]) {
+      ctx.drawImage(flameSprite, sx + ex * destW - fw / 2, sy - destH * 0.14, fw, fh);
+    }
+    ctx.restore();
   }
+  ctx.drawImage(img, sx - destW / 2, sy - destH, destW, destH);
+}
+
+// The road loop runs drawDistance (150) segments over a 140-segment
+// loop, so the wrapped segments get their bendX overwritten by a
+// second pass a full lap later. A rival must be placed with the
+// FIRST pass value — the one its stretch of road was actually drawn
+// with — recomputed here with the same recurrence the road loop uses.
+function firstPassBendX(track, baseSegment, basePercent, targetIndex) {
+  let x = 0;
+  let dx = -(baseSegment.curve * basePercent);
+  const n = track.segmentCount;
+  for (let i = 0; i < n; i += 1) {
+    const seg = track.segments[(baseSegment.index + i) % n];
+    if (seg.index === targetIndex) return x;
+    x += dx;
+    dx += seg.curve;
+  }
+  return x;
 }
 
 export function renderGame(ctx, game) {
@@ -369,8 +423,8 @@ export function renderGame(ctx, game) {
 
   // The zone the player is driving toward sets the horizon.
   const aheadSeg = segmentAt(track, position + 300);
-  drawSky(ctx, game);
-  drawHorizon(ctx, aheadSeg.zone);
+  const shift = Math.max(-1, Math.min(1, curveAhead(track, position, 12) / 3));
+  drawBackdrop(ctx, game, aheadSeg.zone, shift);
 
   // Project the road, far to near, collecting sprites as we go.
   const sprites = [];
@@ -396,22 +450,28 @@ export function renderGame(ctx, game) {
     renderSegment(ctx, seg, p1, p2, seg.index % 3 === 0);
     maxY = p1.screen.y;
     // Roadside props of this segment, in screen space straight from
-    // the segment's own projection (p1.screen already holds the bend).
-    for (const prop of seg.props) {
-      if (prop.kind === 'gantry') {
-        sprites.push({
-          kind: 'gantry', seg, z: n,
-          p1: { x: p1.screen.x, y: p1.screen.y, w: p1.screen.w },
-          p2: { x: p2.screen.x, y: p2.screen.y, w: p2.screen.w },
-        });
-      } else {
-        const worldX = prop.side * prop.offset * CONFIG.roadHalfWidth;
-        sprites.push({
-          kind: 'prop', prop, seg, z: n,
-          sx: p1.screen.x + p1.screen.scale * worldX * W / 2,
-          sy: p1.screen.y,
-          scale: p1.screen.scale,
-        });
+    // the segment's own projection (p1.screen already holds the
+    // bend). First pass only: the wrapped second pass re-projects
+    // these segments a full lap away and would scatter their props
+    // across the frame. Sprite depth is in world units so props and
+    // cars sort against each other honestly.
+    if (n < track.segmentCount) {
+      for (const prop of seg.props) {
+        if (prop.kind === 'gantry') {
+          sprites.push({
+            kind: 'gantry', seg, z: n * CONFIG.segmentLength,
+            p1: { x: p1.screen.x, y: p1.screen.y, w: p1.screen.w },
+            p2: { x: p2.screen.x, y: p2.screen.y, w: p2.screen.w },
+          });
+        } else {
+          const worldX = prop.side * prop.offset * CONFIG.roadHalfWidth;
+          sprites.push({
+            kind: 'prop', prop, seg, z: n * CONFIG.segmentLength,
+            sx: p1.screen.x + p1.screen.scale * worldX * W / 2,
+            sy: p1.screen.y,
+            scale: p1.screen.scale,
+          });
+        }
       }
     }
   }
@@ -424,7 +484,7 @@ export function renderGame(ctx, game) {
     if (relZ < -track.trackLength / 2) relZ += track.trackLength;
     if (relZ <= 0 || relZ > CONFIG.drawDistance * CONFIG.segmentLength) continue;
     const scale = CONFIG.cameraDepth / relZ;
-    const sx = W / 2 + scale * (rival.x * CONFIG.roadHalfWidth - cameraX + (seg.bendX || 0)) * W / 2;
+    const sx = W / 2 + scale * (rival.x * CONFIG.roadHalfWidth - cameraX + firstPassBendX(track, baseSegment, basePercent, seg.index)) * W / 2;
     const sy = H / 2 - scale * (seg.p1.world.y - cameraY) * H / 2;
     if (sy < H * 0.42 || sy > H + 40) continue;
     sprites.push({ kind: 'car', car: rival, scale, sx, sy, z: relZ });
@@ -496,20 +556,25 @@ function drawGantry(ctx, p1, p2) {
 }
 
 function drawParticles(ctx, particles, speedPercent, player) {
-  // Speed streaks at the frame edges, stronger the faster the car.
-  // Kept to the upper half of the frame so they never cross the HUD.
-  if (speedPercent > 0.55) {
-    const n = Math.round((speedPercent - 0.55) * 26);
-    ctx.strokeStyle = `rgba(255, 230, 170, ${0.25 + speedPercent * 0.3})`;
+  // Speed streaks: horizontal motion blur streaming past the frame
+  // edges over the road, stronger the faster the car — the world
+  // rushing by, not scratches on the sky. Their pattern is seeded
+  // off the player's own position, so a frozen frame is stable.
+  if (speedPercent > 0.5 || player.nosActive) {
+    const sp = Math.max(speedPercent, player.nosActive ? 0.85 : 0);
+    const n = Math.round(6 + sp * 10);
     ctx.lineWidth = 2;
     for (let i = 0; i < n; i += 1) {
-      const side = i % 2 === 0 ? 0 : 1;
-      const x = side === 0 ? 20 + ((i * 97) % 130) : W - 20 - ((i * 89) % 130);
-      const y = 80 + ((i * 173) % 300);
-      const len = 30 + speedPercent * 90;
+      const s = Math.sin((Math.floor(player.z * 0.5) + i * 37) * 127.1) * 43758.5453;
+      const rnd = s - Math.floor(s);
+      const side = i % 2 === 0 ? -1 : 1;
+      const y = H * (0.56 + rnd * 0.4);
+      const len = (50 + sp * 170) * (0.6 + rnd * 0.7);
+      const x0 = side < 0 ? rnd * 130 : W - rnd * 130;
+      ctx.strokeStyle = `rgba(255, 226, 160, ${0.14 + sp * 0.22})`;
       ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x, y + len);
+      ctx.moveTo(x0, y);
+      ctx.lineTo(x0 - side * len, y + len * 0.16);
       ctx.stroke();
     }
   }

@@ -8,7 +8,7 @@
 import { CONFIG, DRIVERS, VIEW } from './config.js';
 import { buildTrack, segmentAt, curveAhead } from './track.js';
 import { makeCar, updatePlayer, updateRival, resolveContacts, standings, cornerSpeed } from './physics.js';
-import { renderGame, makeScenery } from './render.js';
+import { renderGame, makeScenery, makeBackdrops } from './render.js';
 import { drawTopBar, drawSpeed, drawRacePanel, drawCountdown, drawPopups, drawTitle, drawResults } from './hud.js';
 import { makeAudio } from './audio.js';
 import { stageShot } from './shots.js';
@@ -21,10 +21,12 @@ canvas.height = VIEW.height;
 const audio = makeAudio();
 const track = buildTrack();
 const scenery = makeScenery();
+const backdrops = makeBackdrops();
 
 const game = {
   track,
   scenery,
+  backdrops,
   player: null,
   rivals: [],
   particles: [],
@@ -70,12 +72,14 @@ function resetRace() {
 
 function loadSprites() {
   const all = [game.player, ...game.rivals];
-  return Promise.all(all.map((car) => new Promise((resolve) => {
+  const cars = Promise.all(all.map((car) => new Promise((resolve) => {
     const img = new Image();
     img.onload = () => { car.sprite = img; resolve(); };
     img.onerror = () => { game.errors.push(`sprite failed: ${car.driver.sprite}`); resolve(); };
     img.src = `sprites/${car.driver.sprite}`;
   })));
+  // The painted world (backdrops, pine, rock, flame) loads alongside.
+  return Promise.all([cars, game.scenery.ready, game.backdrops.ready]);
 }
 
 function popup(text, color, big = false) {

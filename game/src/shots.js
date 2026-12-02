@@ -50,7 +50,7 @@ export function stageShot(game, name) {
     // ahead, the whole field in view, two red lights lit. The grid
     // sits 350 units before the line, so z stays inside the loop
     // (player.z is always in [0, trackLength)).
-    const gridZ = game.track.trackLength - 350;
+    const gridZ = game.track.trackLength - 480;
     race.phase = 'countdown';
     race.lightIndex = 2;
     race.lightTimer = 0.3;
@@ -60,12 +60,19 @@ export function stageShot(game, name) {
     player.speed = 0;
     player.lap = 1;
     player.lapStartTime = 0;
+    // The whole field on the grid ahead, spread far enough up the
+    // straight that every car is in frame under the gantry — a grid
+    // packed bumper-to-bumper falls out of the bottom of the
+    // picture. Progress keeps the unwrapped distance so the player
+    // still starts last.
+    const gridSpots = [[170, -0.5], [260, 0.45], [350, -0.22], [430, 0], [520, 0.5]];
     game.rivals.forEach((r, i) => {
-      r.z = gridZ + 30 + i * 30;
-      r.x = [-0.55, 0.55, -0.3, 0.3, 0][i];
+      const [dz, gx] = gridSpots[i];
+      r.z = (gridZ + dz) % game.track.trackLength;
+      r.x = gx;
       r.speed = 0;
       r.lap = 1;
-      r.progress = r.z;
+      r.progress = gridZ + dz;
     });
     player.progress = gridZ;
     refresh(game);
@@ -89,9 +96,12 @@ export function stageShot(game, name) {
     player.lapStartTime = 74.2;
     player.progress = (player.lap - 1) * game.track.trackLength + player.z;
     game.rivals.forEach((r) => { r.lap = 2; });
+    // One rival right alongside for the overtake, a second up the
+    // road — close enough to fill the frame, far enough to sit on
+    // the asphalt in shot.
     placeRivals(game, [
-      [0, 42, 0.25],
-      [1, 96, -0.4],
+      [0, 175, 0.55],
+      [1, 300, -0.35],
       [2, -30, 0.5],
       [3, -140, -0.2],
       [4, -260, 0.4],
@@ -121,16 +131,24 @@ export function stageShot(game, name) {
     player.lapStartTime = 131.5;
     player.progress = (player.lap - 1) * game.track.trackLength + player.z;
     game.rivals.forEach((r) => { r.lap = 3; });
+    // The two cars in frame ahead are backmarkers being lapped on
+    // the final lap, both burning their own nitrous down the
+    // straight — the player stays P1 on progress while the picture
+    // fills with flame. The rest of the field races behind.
+    game.rivals[0].lap = 2;
+    game.rivals[1].lap = 2;
     placeRivals(game, [
-      [0, -18, -0.35],
-      [1, -64, 0.45],
-      [2, -150, -0.1],
-      [3, -240, 0.3],
-      [4, -330, -0.4],
+      [0, 185, -0.38],
+      [1, 330, 0.4],
+      [2, -64, 0.45],
+      [3, -150, -0.1],
+      [4, -240, 0.3],
     ]);
     game.rivals[0].speed = 80;
     game.rivals[0].nosActive = true;
-    game.rivals[0].nosFlame = 0.8;
+    game.rivals[0].nosFlame = 0.9;
+    game.rivals[1].nosActive = true;
+    game.rivals[1].nosFlame = 0.7;
     refresh(game);
     return;
   }
@@ -154,7 +172,9 @@ export function stageShot(game, name) {
     }).sort((a, b) => a.time - b.time);
     // The player won: put the field in finishing order behind.
     race.results[0].car = player;
-    player.z = 40;
+    // Park the camera car well past the line with the whole field
+    // behind it, so the panel sits over an empty straight at dusk.
+    player.z = 400;
     refresh(game);
     return;
   }
