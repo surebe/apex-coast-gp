@@ -169,10 +169,12 @@
     nosOn = input.nos && player.charge > 0 && player.speed > 60;
     if (nosOn) { acc += 36; player.charge = Math.max(0, player.charge - 42 * dt); }
     var top = nosOn ? 292 : 262;
-    if (acc > 0) acc *= Math.max(0, 1 - player.speed / (top * 1.07)); // thrust fades at the top
+    if (acc > 0) acc *= Math.max(0, 1 - player.speed / (top * 1.07));
     player.speed += acc * dt;
     player.speed -= player.speed * 0.045 * dt * (acc > 0 ? 0.4 : 1.6);
     if (player.speed > top) player.speed = Math.max(top, player.speed - 160 * dt);
+    // hard ceiling: one huge dt (FAST=10) must never let speed spike far past top
+    player.speed = Math.min(player.speed, top + 40);
     if (corner < 1 && player.speed > 235 && !input.down) { player.speed -= 24 * dt; shake = Math.max(shake, 0.35); }
     var steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     steerVis += (steer - steerVis) * Math.min(1, dt * 8);

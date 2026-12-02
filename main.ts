@@ -1,3 +1,12 @@
+// APEX COAST GP — entrypoint for the best-racing-game-20261202-2000 bounty.
+// The game itself is plain static files under game/ (index.html plus the
+// canvas sources in game/src/), and its four screenshots live in
+// screenshots/ with the cover first by name. This program hands both in:
+// it copies game/ and screenshots/ beside it into the output directory
+// and writes dossier.json there with the vendored make.fun library, the
+// summary the judge reads. Run it locally with:
+//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+
 // A working best-game-01 entry (Node 22, standard library only): the game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
