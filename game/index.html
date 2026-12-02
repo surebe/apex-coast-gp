@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>APEX COAST GP — Stage 1 Painting Proof</title>
+<style>
+  html, body { margin:0; padding:0; background:#000; overflow:hidden; }
+  #stage { position:relative; width:1280px; height:720px; }
+  canvas { display:block; }
+  .hud { position:absolute; font-family:"Segoe UI", Arial, sans-serif; color:#f7e8c9; }
+  /* top bar */
+  #topbar {
+    top:14px; left:16px; right:16px; height:64px;
+    background:linear-gradient(180deg, rgba(38,26,14,.95), rgba(22,15,8,.95));
+    border:1px solid rgba(255,176,58,.35); border-radius:6px;
+    clip-path:polygon(0 0, 100% 0, 99.2% 100%, 0.8% 100%);
+    display:flex; align-items:center; padding:0 26px; box-sizing:border-box;
+  }
+  #wordmark { font-size:31px; font-weight:800; letter-spacing:2px; color:#ffb03a; font-style:italic; white-space:nowrap; }
+  #chips { display:flex; gap:7px; margin-left:34px; }
+  .chip {
+    font-size:17px; font-weight:700; letter-spacing:1px;
+    color:#cdbd97; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14);
+    border-radius:5px; padding:5px 11px;
+  }
+  .chip.on { color:#1c1206; background:linear-gradient(180deg,#ffc45e,#f59a1e); border-color:#ffd98c; box-shadow:0 0 14px rgba(255,166,32,.55); }
+  #lapinfo { margin-left:auto; display:flex; align-items:baseline; gap:20px; white-space:nowrap; }
+  #lap { font-size:19px; font-weight:700; letter-spacing:2px; color:#e8d9b4; }
+  #clock { font-size:31px; font-weight:800; letter-spacing:1px; color:#ffd98c; }
+  /* bottom-left panel */
+  #panel {
+    left:16px; bottom:16px; width:288px; box-sizing:border-box;
+    background:linear-gradient(180deg, rgba(38,26,14,.92), rgba(22,15,8,.92));
+    border:1px solid rgba(255,176,58,.35); border-radius:6px; padding:14px 18px 10px;
+  }
+  #panel .row { display:flex; justify-content:space-between; font-size:16px; letter-spacing:1px; margin:3px 0; }
+  #panel .k { color:#cdbd97; font-weight:600; }
+  #panel .v { color:#ffd98c; font-weight:800; }
+  #trackmap { display:block; margin:8px auto 2px; }
+  /* bottom-right speed */
+  #speedo { right:26px; bottom:14px; text-align:center; width:270px; }
+  #gauge { position:relative; width:262px; height:42px; margin:0 auto -12px; overflow:hidden; }
+  #gauge .ring { position:absolute; left:0; top:2px; width:250px; height:150px; border-radius:50%; border:6px solid rgba(255,176,58,.28); }
+  #gauge .ring.lit { border-color:#ffb03a; clip-path:inset(0 26% 0 0); }
+  #speednum { font-size:96px; font-weight:800; line-height:.95; color:#ffd98c; text-shadow:0 0 26px rgba(255,150,30,.45); }
+  #speednum small { font-size:27px; font-weight:700; color:#f7e8c9; }
+  #speedbar { display:flex; gap:3px; margin-top:8px; justify-content:center; }
+  #speedbar i { display:block; width:15px; height:9px; background:rgba(255,217,140,.18); border-radius:2px; }
+  #speedbar i.on { background:linear-gradient(180deg,#ffc45e,#f59a1e); box-shadow:0 0 7px rgba(255,166,32,.6); }
+  /* game overlays: title, start lights, banner, classification */
+  #title {
+    inset:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-end;
+    padding-bottom:118px; box-sizing:border-box; pointer-events:none;
+  }
+  #title .big {
+    font-size:64px; font-weight:800; font-style:italic; letter-spacing:3px; color:#ffb03a;
+    text-shadow:0 4px 30px rgba(0,0,0,.75), 0 0 44px rgba(255,150,30,.35);
+  }
+  #title .sub {
+    margin-top:10px; font-size:19px; font-weight:700; letter-spacing:2px; color:#f7e8c9;
+    background:rgba(22,15,8,.82); border:1px solid rgba(255,176,58,.4); border-radius:6px; padding:9px 20px;
+  }
+  #title .keys { margin-top:8px; font-size:14px; letter-spacing:1px; color:#cdbd97; text-shadow:0 2px 8px rgba(0,0,0,.9); }
+  #lights { top:104px; left:50%; transform:translateX(-50%); display:none; gap:16px; background:rgba(22,15,8,.88); border:1px solid rgba(255,176,58,.35); border-radius:10px; padding:14px 22px; }
+  #lights i { display:block; width:34px; height:34px; border-radius:50%; background:#3a2c1c; border:2px solid rgba(255,217,140,.25); }
+  #lights i.red { background:#ff3b26; box-shadow:0 0 22px rgba(255,59,38,.85); }
+  #lights i.green { background:#39e75f; box-shadow:0 0 22px rgba(57,231,95,.85); }
+  #banner {
+    top:196px; left:50%; transform:translateX(-50%); display:none;
+    font-size:40px; font-weight:800; font-style:italic; letter-spacing:3px; color:#ffd98c;
+    text-shadow:0 3px 18px rgba(0,0,0,.85), 0 0 30px rgba(255,150,30,.4); white-space:nowrap;
+  }
+  #results {
+    inset:0; display:none; align-items:center; justify-content:center; background:rgba(10,6,3,.45);
+  }
+  #results .card {
+    width:520px; background:linear-gradient(180deg, rgba(38,26,14,.97), rgba(22,15,8,.97));
+    border:1px solid rgba(255,176,58,.45); border-radius:10px; padding:22px 28px 18px; box-sizing:border-box;
+  }
+  #results h2 { margin:0 0 4px; font-size:27px; font-style:italic; letter-spacing:2px; color:#ffb03a; }
+  #results .pos { font-size:16px; font-weight:700; letter-spacing:1px; color:#f7e8c9; margin-bottom:12px; }
+  #results table { width:100%; border-collapse:collapse; font-size:16px; }
+  #results td { padding:6px 4px; color:#e8d9b4; border-top:1px solid rgba(255,217,140,.14); }
+  #results td.n { text-align:right; font-weight:800; color:#ffd98c; }
+  #results tr.you td { color:#1c1206; background:linear-gradient(180deg,#ffc45e,#f59a1e); font-weight:800; }
+  #results tr.you td.n { color:#1c1206; }
+  #results .again { margin-top:14px; font-size:14px; letter-spacing:1px; color:#cdbd97; text-align:center; }
+  /* bottom-center sector chip */
+  #sectorchip {
+    left:50%; bottom:16px; transform:translateX(-50%);
+    background:linear-gradient(180deg, rgba(38,26,14,.92), rgba(22,15,8,.92));
+    border:1px solid rgba(255,176,58,.35); border-radius:6px;
+    padding:8px 22px; font-size:16px; font-weight:700; letter-spacing:3px; color:#ffd98c;
+    white-space:nowrap;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="scene" width="1280" height="720"></canvas>
+
+  <div class="hud" id="topbar">
+    <div id="wordmark">APEX COAST GP</div>
+    <div id="chips">
+      <span class="chip">P1</span><span class="chip on">P2</span><span class="chip">P3</span>
+      <span class="chip">P4</span><span class="chip">P5</span><span class="chip">P6</span>
+    </div>
+    <div id="lapinfo"><span id="lap">LAP 2/3</span><span id="clock">03:42.19</span></div>
+  </div>
+
+  <div class="hud" id="panel">
+    <div class="row"><span class="k">LAST LAP</span><span class="v">01:38.754</span></div>
+    <div class="row"><span class="k">BEST</span><span class="v">01:36.902</span></div>
+    <div class="row"><span class="k">GAP</span><span class="v">+0.8 / -1.2</span></div>
+    <svg id="trackmap" width="184" height="100" viewBox="0 0 184 100">
+      <path id="trackpath" d="M44 3 C72 5 96 12 114 24 C130 34 144 39 157 37 C166 36 171 42 174 50 C171 56 164 60 154 62 C140 65 124 63 112 62 C102 61 96 68 91 79 C86 91 76 97 66 91 C57 85 52 75 43 71 C31 67 19 65 11 55 C3 44 3 30 11 19 C19 8 30 2 44 3 Z"
+            fill="none" stroke="#ffb03a" stroke-width="2.4"/>
+      <circle id="trackdot" cx="176" cy="53" r="7.5" fill="#ffd98c"/>
+    </svg>
+  </div>
+
+  <div class="hud" id="sectorchip">SEASIDE STRAIGHT</div>
+
+  <div class="hud" id="speedo">
+    <div id="gauge"><div class="ring track"></div><div class="ring lit"></div></div>
+    <div id="speednum">212 <small>km/h</small></div>
+    <div id="speedbar"></div>
+  </div>
+
+  <div class="hud" id="lights"><i></i><i></i><i></i></div>
+  <div class="hud" id="banner"></div>
+
+  <div class="hud" id="title">
+    <div class="big">APEX COAST GP</div>
+    <div class="sub">TEKAN ENTER UNTUK BALAPAN — 3 LAP, 6 MOBIL</div>
+    <div class="keys">WASD / PANAH: gas · rem · setir &nbsp;·&nbsp; SHIFT: NOS (isi dari slipstream) &nbsp;·&nbsp; R: ulang</div>
+  </div>
+
+  <div class="hud" id="results"><div class="card">
+    <h2>KLASIFIKASI AKHIR</h2>
+    <div class="pos" id="respos"></div>
+    <table id="restable"></table>
+    <div class="again">Tekan R untuk balapan lagi</div>
+  </div></div>
+</div>
+<script src="src/render.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
